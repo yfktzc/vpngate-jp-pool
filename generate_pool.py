@@ -291,8 +291,10 @@ def build_pool(raw, country, top_n, min_main, tcp_test):
         ms = reach.get((r["IP"], r["_ovpn"]["port"]))
         unreachable = 0 if (ms is not None or tcp_degraded
                             or not tcp_test) else 1
-        return (tier(r), unreachable, -r["_score"], r["_ping"],
-                r["_sessions"])
+        # Within a cleanliness tier prefer fat pipes: line speed first,
+        # then low ping, then VPN Gate score.
+        return (tier(r), unreachable, -r["_speed"], r["_ping"],
+                -r["_score"], r["_sessions"])
 
     ordered = sorted(candidates, key=sort_key)
     main = [r for r in ordered if tier(r) < 3][:top_n]
