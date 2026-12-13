@@ -1,0 +1,35 @@
+name: refresh-pool
+
+on:
+  schedule:
+    # Every 6 hours (UTC). Volunteer nodes come and go; the pool file
+    # is regenerated and committed only when it actually changes.
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-pool
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate pool
+        run: python3 generate_pool.py --out vpngate-pool.yaml
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- vpngate-pool.yaml; then
+            echo "pool unchanged"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add vpngate-pool.yaml
+          git commit -m "refresh vpngate pool $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push
