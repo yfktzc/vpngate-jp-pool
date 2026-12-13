@@ -1,0 +1,177 @@
+# 日本家宽免费多源前置版：三个免费节点源合并，亚洲优先自动选最快。
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: false
+unified-delay: true
+tcp-concurrent: true
+profile:
+  store-selected: true
+  store-fake-ip: true
+dns:
+  enable: true
+  listen: 127.0.0.1:1053
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+  - '*.lan'
+  - '*.local'
+  - +.msftconnecttest.com
+  - +.msftncsi.com
+  nameserver:
+  - https://1.1.1.1/dns-query#总出口
+  - https://8.8.8.8/dns-query#总出口
+  proxy-server-nameserver:
+  - 223.5.5.5
+  - 8.8.8.8
+  default-nameserver:
+  - 223.5.5.5
+  - 119.29.29.29
+proxy-providers:
+  vpngate:
+    type: http
+    url: https://cdn.jsdelivr.net/gh/yfktzc/vpngate-jp-pool@main/vpngate-pool.yaml
+    path: ./proxy_providers/vpngate.yaml
+    interval: 10800
+    health-check:
+      enable: true
+      url: https://1.1.1.1/cdn-cgi/trace
+      expected-status: 200
+      interval: 900
+      timeout: 8000
+      lazy: true
+    override:
+      dialer-proxy: 前置
+      udp: false
+  free1:
+    type: http
+    url: https://cdn.jsdelivr.net/gh/zhuhaiuk/free-nodes@main/clash_config.yaml
+    path: ./proxy_providers/free1.yaml
+    interval: 3600
+    health-check:
+      enable: true
+      url: https://1.1.1.1/cdn-cgi/trace
+      expected-status: 200
+      interval: 900
+      timeout: 5000
+      lazy: true
+  free2:
+    type: http
+    url: https://cdn.jsdelivr.net/gh/awesome-vpn/awesome-vpn@master/clash.yaml
+    path: ./proxy_providers/free2.yaml
+    interval: 3600
+    health-check:
+      enable: true
+      url: https://1.1.1.1/cdn-cgi/trace
+      expected-status: 200
+      interval: 900
+      timeout: 5000
+      lazy: true
+  free3:
+    type: http
+    url: https://jiedianshouce.com/free-nodes/latest.yaml
+    path: ./proxy_providers/free3.yaml
+    interval: 3600
+    health-check:
+      enable: true
+      url: https://1.1.1.1/cdn-cgi/trace
+      expected-status: 200
+      interval: 900
+      timeout: 5000
+      lazy: true
+proxy-groups:
+- name: 节点选择
+  type: select
+  proxies:
+  - 总出口
+  - 日本家宽
+  - 日本钉死
+  - 韩国兜底
+  - 星际穿越
+- name: 总出口
+  type: fallback
+  url: https://1.1.1.1/cdn-cgi/trace
+  expected-status: 200
+  interval: 600
+  timeout: 8000
+  lazy: true
+  proxies:
+  - 日本家宽
+  - 韩国兜底
+  - 星际穿越
+  - REJECT
+- name: 日本家宽
+  type: url-test
+  url: https://1.1.1.1/cdn-cgi/trace
+  expected-status: 200
+  interval: 600
+  tolerance: 80
+  timeout: 8000
+  lazy: true
+  use:
+  - vpngate
+  filter: ^JP-
+- name: 日本钉死
+  type: select
+  use:
+  - vpngate
+  filter: ^JP-
+- name: 韩国兜底
+  type: url-test
+  url: https://1.1.1.1/cdn-cgi/trace
+  expected-status: 200
+  interval: 600
+  tolerance: 80
+  timeout: 8000
+  lazy: true
+  use:
+  - vpngate
+  filter: ^KR-
+- name: 亚洲前置
+  type: url-test
+  url: https://1.1.1.1/cdn-cgi/trace
+  expected-status: 200
+  interval: 600
+  tolerance: 200
+  timeout: 5000
+  lazy: true
+  use:
+  - free1
+  - free2
+  - free3
+  filter: (?i)(HK|KR|SG|JP|TW|香港|韩国|新加坡|日本|台湾|hong|korea|singapore|japan|taiwan)
+  exclude-filter: (?i)(剩余|流量|到期|过期|官网|订阅|重置|套餐|traffic|expire|reset)
+- name: 全部前置
+  type: url-test
+  url: https://1.1.1.1/cdn-cgi/trace
+  expected-status: 200
+  interval: 600
+  tolerance: 200
+  timeout: 5000
+  lazy: true
+  use:
+  - free1
+  - free2
+  - free3
+  exclude-filter: (?i)(剩余|流量|到期|过期|官网|订阅|重置|套餐|traffic|expire|reset)
+- name: 前置
+  type: fallback
+  url: https://1.1.1.1/cdn-cgi/trace
+  expected-status: 200
+  interval: 600
+  timeout: 5000
+  lazy: true
+  proxies:
+  - 亚洲前置
+  - 全部前置
+- name: 星际穿越
+  type: select
+  use:
+  - free1
+  - free2
+  - free3
+  exclude-filter: (?i)(剩余|流量|到期|过期|官网|订阅|重置|套餐|traffic|expire|reset)
+rules:
+- MATCH,节点选择
