@@ -1,6 +1,6 @@
 # 日本家宽主配置（FlClash / Mihomo 内核 >= 1.19.34）
-# 使用前只改一处：把下面 https://cdn.jsdelivr.net/gh/zhuhaiuk/free-nodes@main/clash_config.yaml 换成你自己的机场订阅链接。
-# 不要把填好机场链接的这份文件发给任何人或上传公开仓库。
+# 免费前置版：不用机场，前置走免费节点订阅，无需修改直接导入。
+# 前置免费节点稳定性不如机场，节点全红时换前置节点或切机场版。
 # 导入后：先在「前置」里选一个稳定的境外节点（如日本 01），
 # 再在「节点选择」里选「总出口」。注册/登录时改选「日本钉死」，
 # 在里面手动选定一个节点，全程不换，做完再切回「总出口」。
@@ -56,11 +56,10 @@ proxy-providers:
   vpngate:
     type: http
     # 日本/韩国家宽节点池订阅，每 6 小时自动重生成
-    url: "https://raw.githubusercontent.com/yfktzc/vpngate-jp-pool/main/vpngate-pool.yaml"
+    url: "https://cdn.jsdelivr.net/gh/yfktzc/vpngate-jp-pool@main/vpngate-pool.yaml"
     path: ./proxy_providers/vpngate.yaml
     interval: 10800
     # 经机场前置拉取节点池，国内直连拉不到也不怕
-    proxy: "前置"
     health-check:
       enable: true
       url: "https://1.1.1.1/cdn-cgi/trace"

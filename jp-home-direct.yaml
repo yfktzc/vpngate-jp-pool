@@ -1,0 +1,94 @@
+# 直连版：不用任何前置，国内直连日本 OpenVPN，大概率被干扰，试运气用。
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: false
+unified-delay: true
+tcp-concurrent: true
+profile:
+  store-selected: true
+  store-fake-ip: true
+dns:
+  enable: true
+  listen: 127.0.0.1:1053
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+  - '*.lan'
+  - '*.local'
+  - +.msftconnecttest.com
+  - +.msftncsi.com
+  nameserver:
+  - https://1.1.1.1/dns-query#总出口
+  - https://8.8.8.8/dns-query#总出口
+  proxy-server-nameserver:
+  - 223.5.5.5
+  - 8.8.8.8
+  default-nameserver:
+  - 223.5.5.5
+  - 119.29.29.29
+proxy-providers:
+  vpngate:
+    type: http
+    url: https://cdn.jsdelivr.net/gh/yfktzc/vpngate-jp-pool@main/vpngate-pool.yaml
+    path: ./proxy_providers/vpngate.yaml
+    interval: 10800
+    health-check:
+      enable: true
+      url: https://1.1.1.1/cdn-cgi/trace
+      expected-status: 200
+      interval: 240
+      timeout: 8000
+      lazy: false
+    override:
+      udp: false
+proxy-groups:
+- name: 节点选择
+  type: select
+  proxies:
+  - 总出口
+  - 日本家宽
+  - 日本钉死
+  - 韩国兜底
+- name: 总出口
+  type: fallback
+  url: https://1.1.1.1/cdn-cgi/trace
+  expected-status: 200
+  interval: 240
+  timeout: 8000
+  lazy: false
+  proxies:
+  - 日本家宽
+  - 韩国兜底
+  - REJECT
+- name: 日本家宽
+  type: url-test
+  url: https://1.1.1.1/cdn-cgi/trace
+  expected-status: 200
+  interval: 240
+  tolerance: 80
+  timeout: 8000
+  lazy: false
+  use:
+  - vpngate
+  filter: ^JP-
+- name: 日本钉死
+  type: select
+  use:
+  - vpngate
+  filter: ^JP-
+- name: 韩国兜底
+  type: url-test
+  url: https://1.1.1.1/cdn-cgi/trace
+  expected-status: 200
+  interval: 240
+  tolerance: 80
+  timeout: 8000
+  lazy: false
+  use:
+  - vpngate
+  filter: ^KR-
+rules:
+- MATCH,节点选择
