@@ -1,0 +1,142 @@
+# 日本家宽主配置（Clash Meta / Mihomo 内核 >= 1.19.34）
+# 链路：机场 Japan 02 当前置出境 -> 严格筛选的日本家宽作最终出口，纯净度为住宅级。
+# 使用前只改一处：把下面 __AIRPORT_SUB_URL__ 换成你自己的机场订阅链接。
+# 不要把填好机场链接的这份文件发给任何人或上传公开仓库。
+# 导入后：先在「前置」里选一个稳定的境外节点（如日本 01），
+# 再在「节点选择」里选「总出口」。注册/登录时改选「日本钉死」，
+# 在里面手动选定一个节点，全程不换，做完再切回「总出口」。
+
+mixed-port: 7890
+allow-lan: false
+mode: rule
+log-level: info
+ipv6: false
+unified-delay: true
+tcp-concurrent: true
+
+profile:
+  store-selected: true
+  store-fake-ip: true
+
+dns:
+  enable: true
+  listen: 127.0.0.1:1053
+  ipv6: false
+  enhanced-mode: fake-ip
+  fake-ip-range: 198.18.0.1/16
+  fake-ip-filter:
+    - "*.lan"
+    - "*.local"
+    - "+.msftconnecttest.com"
+    - "+.msftncsi.com"
+  # 解析跟随家宽出口，避免出口 IP 与 DNS 国家不一致
+  nameserver:
+    - "https://1.1.1.1/dns-query#总出口"
+    - "https://8.8.8.8/dns-query#总出口"
+  # 只用来解析机场/家宽节点服务器本身的域名，直连即可
+  proxy-server-nameserver:
+    - 223.5.5.5
+    - 8.8.8.8
+  default-nameserver:
+    - 223.5.5.5
+    - 119.29.29.29
+
+proxy-providers:
+  airport:
+    type: http
+    url: "__AIRPORT_SUB_URL__"
+    path: ./proxy_providers/airport.yaml
+    interval: 3600
+    health-check:
+      enable: true
+      url: "https://1.1.1.1/cdn-cgi/trace"
+      expected-status: 200
+      interval: 300
+      timeout: 5000
+      lazy: true
+  vpngate:
+    type: http
+    # 日本/韩国家宽节点池订阅，每 6 小时自动重生成
+    url: "https://cdn.jsdelivr.net/gh/yfktzc/vpngate-jp-pool@main/vpngate-pool.yaml"
+    path: ./proxy_providers/vpngate.yaml
+    interval: 10800
+    # 经机场前置拉取节点池，国内直连拉不到也不怕
+    proxy: "前置"
+    health-check:
+      enable: true
+      url: "https://1.1.1.1/cdn-cgi/trace"
+      expected-status: 200
+      interval: 240
+      timeout: 8000
+      lazy: false
+    override:
+      # 每个家宽节点都经机场前置拨号出境，再以家宽为最终出口
+      dialer-proxy: "前置"
+      udp: false
+
+proxy-groups:
+  - name: "节点选择"
+    type: select
+    proxies:
+      - "总出口"
+      - "日本家宽"
+      - "日本钉死"
+      - "韩国兜底"
+      - "机场出口"
+  # 日常出口：日本家宽优先，全灭才落韩国，再全灭降级机场出口，不断网
+  - name: "总出口"
+    type: fallback
+    url: "https://1.1.1.1/cdn-cgi/trace"
+    expected-status: 200
+    interval: 240
+    timeout: 8000
+    lazy: false
+    proxies:
+      - "日本家宽"
+      - "韩国兜底"
+      - "机场出口"
+      - REJECT
+  - name: "日本家宽"
+    type: url-test
+    url: "https://1.1.1.1/cdn-cgi/trace"
+    expected-status: 200
+    interval: 240
+    tolerance: 80
+    timeout: 8000
+    lazy: false
+    use:
+      - vpngate
+    filter: "^JP-"
+  # 注册/登录专用：手动选定一个日本节点，全程不换 IP
+  - name: "日本钉死"
+    type: select
+    use:
+      - vpngate
+    filter: "^JP-"
+  - name: "韩国兜底"
+    type: url-test
+    url: "https://1.1.1.1/cdn-cgi/trace"
+    expected-status: 200
+    interval: 240
+    tolerance: 80
+    timeout: 8000
+    lazy: false
+    use:
+      - vpngate
+    filter: "^KR-"
+  # 机场前置：手动选一个稳定的境外节点，不要频繁切换，
+  # 前置一换，家宽隧道会重连
+  - name: "前置"
+    type: select
+    use:
+      - airport
+    exclude-filter: "(?i)(剩余|流量|到期|过期|官网|订阅|重置|套餐|traffic|expire|reset)"
+  # 机场直出（家宽全灭时的降级出口，也是日常单独用机场的入口）
+  - name: "机场出口"
+    type: select
+    use:
+      - airport
+    exclude-filter: "(?i)(剩余|流量|到期|过期|官网|订阅|重置|套餐|traffic|expire|reset)"
+
+rules:
+  - MATCH,节点选择
