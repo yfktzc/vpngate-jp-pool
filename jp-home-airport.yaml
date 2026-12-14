@@ -81,7 +81,10 @@ proxy-groups:
       - "总出口"
       - "日本家宽"
       - "日本钉死"
-      - "韩国兜底"
+      - "韩国出口"
+      - "美国出口"
+      - "新加坡出口"
+      - "马来西亚出口"
       - "机场出口"
   # 日常出口：日本家宽优先，全灭才落韩国，再全灭降级机场出口，不断网
   - name: "总出口"
@@ -93,7 +96,7 @@ proxy-groups:
     lazy: false
     proxies:
       - "日本家宽"
-      - "韩国兜底"
+      - "韩国出口"
       - "机场出口"
       - REJECT
   - name: "日本家宽"
@@ -113,7 +116,7 @@ proxy-groups:
     use:
       - vpngate
     filter: "^JP-"
-  - name: "韩国兜底"
+  - name: "韩国出口"
     type: url-test
     url: "https://1.1.1.1/cdn-cgi/trace"
     expected-status: 200
@@ -124,6 +127,40 @@ proxy-groups:
     use:
       - vpngate
     filter: "^KR-"
+
+  - name: "美国出口"
+    type: url-test
+    url: "https://1.1.1.1/cdn-cgi/trace"
+    expected-status: 200
+    interval: 240
+    tolerance: 80
+    timeout: 8000
+    lazy: true
+    use:
+      - vpngate
+    filter: "^US-"
+  - name: "新加坡出口"
+    type: url-test
+    url: "https://1.1.1.1/cdn-cgi/trace"
+    expected-status: 200
+    interval: 240
+    tolerance: 80
+    timeout: 8000
+    lazy: true
+    use:
+      - vpngate
+    filter: "^SG-"
+  - name: "马来西亚出口"
+    type: url-test
+    url: "https://1.1.1.1/cdn-cgi/trace"
+    expected-status: 200
+    interval: 240
+    tolerance: 80
+    timeout: 8000
+    lazy: true
+    use:
+      - vpngate
+    filter: "^MY-"
   # 机场前置：手动选一个稳定的境外节点，不要频繁切换，
   # 前置一换，家宽隧道会重连
   - name: "前置"

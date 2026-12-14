@@ -56,6 +56,13 @@ RESIDENTIAL_ISP = {
            "mega egg", "bbiq", "cnci", "catv"),
     "KR": ("korea telecom", "lg hellovision", "lg uplus", "sk broadband",
            "dreamline", "sejong", "cj hellovision", "kt "),
+    "US": ("comcast", "at&t", "verizon", "spectrum", "charter", "cox",
+           "centurylink", "lumen", "frontier", "optimum", "xfinity",
+           "mediacom", "windstream", "earthlink", "rcn", "wow"),
+    "SG": ("singtel", "starhub", "m1", "myrepublic", "viewqwest",
+           "simba", "whizcomms"),
+    "MY": ("telekom malaysia", "tm net", "maxis", "celcom", "digi",
+           "time dotcom", "unifi", "allo", "yoodo"),
 }
 # A volunteer node carrying more simultaneous sessions than this has
 # been used by many people and is more likely to be flagged.
@@ -414,6 +421,9 @@ def main():
     ap.add_argument("--out", default="vpngate-pool.yaml")
     ap.add_argument("--jp-top", type=int, default=12)
     ap.add_argument("--kr-top", type=int, default=8)
+    ap.add_argument("--us-top", type=int, default=8)
+    ap.add_argument("--sg-top", type=int, default=5)
+    ap.add_argument("--my-top", type=int, default=5)
     ap.add_argument("--min-main", type=int, default=3)
     ap.add_argument("--csv", default=None,
                     help="local VPN Gate CSV snapshot instead of fetching")
@@ -421,7 +431,8 @@ def main():
     args = ap.parse_args()
 
     raw = fetch_csv(args.csv)
-    plan = [("JP", args.jp_top), ("KR", args.kr_top)]
+    plan = [("JP", args.jp_top), ("KR", args.kr_top), ("US", args.us_top),
+            ("SG", args.sg_top), ("MY", args.my_top)]
     nodes_by_country, reports = {}, {}
     for country, top_n in plan:
         nodes, report = build_pool(
@@ -434,8 +445,9 @@ def main():
         log("ERROR: no usable JP nodes; keeping previous %s untouched"
             % args.out)
         return 1
-    if not nodes_by_country["KR"]:
-        log("WARN: KR fallback pool empty this run; JP pool still emitted")
+    for cc in ("KR", "US", "SG", "MY"):
+        if not nodes_by_country[cc]:
+            log("WARN: %s pool empty this run; other pools still emitted" % cc)
 
     text = render(nodes_by_country, reports)
     tmp = "%s.tmp.%d" % (args.out, os.getpid())
