@@ -42,10 +42,27 @@ API_URL = "https://www.vpngate.net/api/iphone/"
 # structure-validated before use either way. No plain-HTTP fallback.
 MIRROR_URL = ("https://cdn.jsdelivr.net/gh/GeorgeXie2333/"
               "vpngate-list-mirror@latest/data/vpngate.csv")
-IP_API_BATCH = "http://ip-api.com/batch?fields=query,status,countryCode,isp,proxy,hosting"
+IP_API_BATCH = ("http://ip-api.com/batch?fields=query,status,countryCode,"
+                "isp,org,as,reverse,mobile,proxy,hosting")
+
+# Residential broadband ISPs whose address space is genuinely household
+# lines. Anything outside this list can still enter the pool, but only
+# in a lower tier: purity first, pool size second.
+RESIDENTIAL_ISP = {
+    "JP": ("ntt", "softbank", "kddi", "jcom", "optage", "sony network",
+           "chubu", "arteria", "tokai", "kansai", "kyushu", "tohoku",
+           "hokkaido", "shikoku", "okinawa", "biglobe", "nifty",
+           "so-net", "ocn", "plala", "gmo", "eo", "commufa", "pikara",
+           "mega egg", "bbiq", "cnci", "catv"),
+    "KR": ("korea telecom", "lg hellovision", "lg uplus", "sk broadband",
+           "dreamline", "sejong", "cj hellovision", "kt "),
+}
+# A volunteer node carrying more simultaneous sessions than this has
+# been used by many people and is more likely to be flagged.
+LOW_SESSIONS = 80
 FETCH_TIMEOUT = 30
 MAX_CSV_BYTES = 32 * 1024 * 1024
-CANDIDATES_PER_COUNTRY = 32
+CANDIDATES_PER_COUNTRY = 64
 PUBLIC_CANDIDATES = 6
 TCP_TIMEOUT = 4.0
 
@@ -215,7 +232,11 @@ def ip_check(ips):
                     verdicts[ip] = {
                         "proxy": bool(item.get("proxy")),
                         "hosting": bool(item.get("hosting")),
+                        "mobile": bool(item.get("mobile")),
                         "isp": item.get("isp") or "",
+                        "org": item.get("org") or "",
+                        "as": item.get("as") or "",
+                        "reverse": item.get("reverse") or "",
                         "country": item.get("countryCode") or "",
                     }
     except Exception as e:  # ranking aid only; never block generation
@@ -277,15 +298,30 @@ def build_pool(raw, country, top_n, min_main, tcp_test):
         log("WARN: %s TCP test reached only %d/%d; keeping ranked nodes"
             % (country, reachable_n, len(candidates)))
 
+    def residential(r):
+        v = verdicts.get(r["IP"]) or {}
+        hay = ("%s %s %s" % (v.get("isp", ""), v.get("org", ""),
+                              v.get("as", ""))).lower()
+        return any(k in hay for k in RESIDENTIAL_ISP.get(country, ()))
+
     def tier(r):
+        # 0 clean residential ISP, quiet node: the pure pool
+        # 1 clean residential ISP, busier node
+        # 2 residential ISP but already seen as a VPN exit
+        # 3 clean-looking but unknown / non-residential ISP
+        # 4 hosting, mobile carrier NAT, public relay: spare only
         if r["_public"]:
-            return 3
+            return 4
         v = verdicts.get(r["IP"])
         if v is None:
-            return 2
-        if v["hosting"]:
             return 3
-        return 1 if v["proxy"] else 0
+        if v["hosting"] or v.get("mobile"):
+            return 4
+        if residential(r):
+            if v["proxy"]:
+                return 2
+            return 0 if r["_sessions"] <= LOW_SESSIONS else 1
+        return 3 if not v["proxy"] else 4
 
     def sort_key(r):
         ms = reach.get((r["IP"], r["_ovpn"]["port"]))
@@ -297,10 +333,10 @@ def build_pool(raw, country, top_n, min_main, tcp_test):
                 -r["_score"], r["_sessions"])
 
     ordered = sorted(candidates, key=sort_key)
-    main = [r for r in ordered if tier(r) < 3][:top_n]
+    main = [r for r in ordered if tier(r) < 4][:top_n]
     spares = []
     if len(main) < min_main:
-        spares = [r for r in ordered if tier(r) == 3][:min_main - len(main)]
+        spares = [r for r in ordered if tier(r) == 4][:min_main - len(main)]
     selected = main + spares
     spare_ids = {id(r) for r in spares}
 
@@ -325,6 +361,7 @@ def build_pool(raw, country, top_n, min_main, tcp_test):
             "isp": v.get("isp", ""),
             "proxy": v.get("proxy"),
             "hosting": v.get("hosting"),
+            "residential": residential(r),
             "tcp_ms": reach.get((r["IP"], ovpn["port"])),
         })
     log("%s: %d candidates -> %d nodes (%d main, %d spare)"
